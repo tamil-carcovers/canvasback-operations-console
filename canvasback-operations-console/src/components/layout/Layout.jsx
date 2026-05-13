@@ -16,7 +16,7 @@ export default function Layout() {
         onMobileClose={() => setMobileOpen(false)}
       />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-        <Header onMenuOpen={() => setMobileOpen(true)} />
+        <Header onMenuOpen={() => setMobileOpen(true)} onToggle={() => setCollapsed(v => !v)} />
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <Outlet />
         </main>

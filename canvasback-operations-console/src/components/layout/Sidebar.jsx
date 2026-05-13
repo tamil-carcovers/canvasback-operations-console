@@ -1,8 +1,7 @@
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Package, KanbanSquare, Truck,
-  Users, Wrench, Factory, ChevronLeft, ChevronRight,
-  Tent, X,
+  Users, Wrench, Factory, Tent, X,
 } from 'lucide-react'
 
 const NAV = [
@@ -30,7 +29,7 @@ const NAV = [
   },
 ]
 
-export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }) {
+export default function Sidebar({ collapsed, mobileOpen, onMobileClose }) {
   const location = useLocation()
 
   const navLinkClass = ({ isActive }) =>
@@ -122,16 +121,6 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
           ))}
         </nav>
 
-        {/* Collapse toggle — desktop only */}
-        <div className="hidden lg:flex border-t border-gray-200 p-2 justify-end">
-          <button
-            onClick={onToggle}
-            className="p-2 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors"
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-          </button>
-        </div>
       </aside>
     </>
   )

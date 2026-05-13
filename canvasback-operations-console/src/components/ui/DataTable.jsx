@@ -17,6 +17,7 @@ export default function DataTable({
   data,
   defaultPageSize = 20,
   emptyMessage = 'No results found.',
+  searchPlaceholder = 'Quick filter...',
 }) {
   const [quickFilter, setQuickFilter] = useState('')
   const [columnFilters, setColumnFilters] = useState({})
@@ -28,9 +29,12 @@ export default function DataTable({
     () => Object.fromEntries(columns.map(c => [c.key, true]))
   )
   const [showColumnPicker, setShowColumnPicker] = useState(false)
+  const [selectedRows, setSelectedRows] = useState(new Set())
+  const [columnWidths, setColumnWidths] = useState(
+    () => Object.fromEntries(columns.map(c => [c.key, c.minWidth || 120]))
+  )
   const columnPickerRef = useRef(null)
 
-  // Close column picker on outside click
   useEffect(() => {
     function handleClick(e) {
       if (columnPickerRef.current && !columnPickerRef.current.contains(e.target)) {
@@ -41,26 +45,22 @@ export default function DataTable({
     return () => document.removeEventListener('mousedown', handleClick)
   }, [])
 
-  // Reset page when filters change
   useEffect(() => { setCurrentPage(1) }, [quickFilter, columnFilters, pageSize])
 
   const filteredData = useMemo(() => {
     let result = [...data]
-
     if (quickFilter.trim()) {
       const q = quickFilter.toLowerCase()
       result = result.filter(row =>
         columns.some(col => String(row[col.key] ?? '').toLowerCase().includes(q))
       )
     }
-
     Object.entries(columnFilters).forEach(([key, value]) => {
       if (value?.trim()) {
         const v = value.toLowerCase()
         result = result.filter(row => String(row[key] ?? '').toLowerCase().includes(v))
       }
     })
-
     return result
   }, [data, quickFilter, columnFilters, columns])
 
@@ -98,22 +98,69 @@ export default function DataTable({
     setColumnFilters({})
   }
 
+  const toggleRow = (id) => {
+    setSelectedRows(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleAll = () => {
+    const pageIds = paginatedData.map((r, i) => r.id ?? i)
+    const allSelected = pageIds.every(id => selectedRows.has(id))
+    setSelectedRows(prev => {
+      const next = new Set(prev)
+      if (allSelected) {
+        pageIds.forEach(id => next.delete(id))
+      } else {
+        pageIds.forEach(id => next.add(id))
+      }
+      return next
+    })
+  }
+
+  const startResize = (e, colKey) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const startX = e.clientX
+    const startWidth = columnWidths[colKey]
+
+    const handleMove = (moveEvent) => {
+      const delta = moveEvent.clientX - startX
+      const newWidth = Math.max(50, startWidth + delta)
+      setColumnWidths(prev => ({ ...prev, [colKey]: newWidth }))
+    }
+
+    const handleUp = () => {
+      document.removeEventListener('mousemove', handleMove)
+      document.removeEventListener('mouseup', handleUp)
+    }
+
+    document.addEventListener('mousemove', handleMove)
+    document.addEventListener('mouseup', handleUp)
+  }
+
   const activeColumns = columns.filter(c => visibleColumns[c.key] !== false)
   const hasActiveFilters = quickFilter.trim() || Object.values(columnFilters).some(v => v?.trim())
   const fromRow = totalRows === 0 ? 0 : (safeCurrentPage - 1) * pageSize + 1
   const toRow = Math.min(safeCurrentPage * pageSize, totalRows)
+
+  const pageIds = paginatedData.map((r, i) => r.id ?? i)
+  const allPageSelected = pageIds.length > 0 && pageIds.every(id => selectedRows.has(id))
+  const somePageSelected = pageIds.some(id => selectedRows.has(id)) && !allPageSelected
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col">
 
       {/* ── Toolbar ── */}
       <div className="px-4 py-3 border-b border-gray-200 flex flex-wrap items-center gap-2">
-        {/* Quick filter */}
         <div className="relative flex-1 min-w-[180px] max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4 pointer-events-none" />
           <input
             type="text"
-            placeholder="Quick filter..."
+            placeholder={searchPlaceholder}
             value={quickFilter}
             onChange={e => setQuickFilter(e.target.value)}
             className="w-full pl-9 pr-8 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
@@ -129,7 +176,6 @@ export default function DataTable({
         </div>
 
         <div className="flex items-center gap-2 ml-auto">
-          {/* Clear filters */}
           {hasActiveFilters && (
             <button
               onClick={clearAllFilters}
@@ -139,7 +185,6 @@ export default function DataTable({
             </button>
           )}
 
-          {/* Column filters toggle */}
           <button
             onClick={() => setShowColumnFilters(v => !v)}
             className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border rounded-lg transition-colors ${
@@ -157,7 +202,6 @@ export default function DataTable({
             )}
           </button>
 
-          {/* Column visibility picker */}
           <div className="relative" ref={columnPickerRef}>
             <button
               onClick={() => setShowColumnPicker(v => !v)}
@@ -198,24 +242,48 @@ export default function DataTable({
 
       {/* ── Table ── */}
       <div className="overflow-x-auto flex-1">
-        <table className="w-full text-sm border-collapse">
+        <table className="text-sm border-collapse" style={{ tableLayout: 'fixed', minWidth: '100%' }}>
+          <colgroup>
+            <col style={{ width: 44 }} />
+            {activeColumns.map(col => (
+              <col key={col.key} style={{ width: columnWidths[col.key] || col.minWidth || 120 }} />
+            ))}
+          </colgroup>
+
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200">
+              {/* Select-all checkbox */}
+              <th className="px-3 py-3 text-left border-r border-gray-200" style={{ width: 44 }}>
+                <input
+                  type="checkbox"
+                  checked={allPageSelected}
+                  ref={el => { if (el) el.indeterminate = somePageSelected }}
+                  onChange={toggleAll}
+                  className="rounded accent-blue-600 cursor-pointer"
+                />
+              </th>
+
               {activeColumns.map((col, i) => (
                 <th
                   key={col.key}
-                  style={col.width ? { width: col.width, minWidth: col.minWidth } : { minWidth: col.minWidth }}
-                  className={`px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap select-none ${
+                  className={`relative px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap select-none ${
                     i < activeColumns.length - 1 ? 'border-r border-gray-200' : ''
                   } ${col.sortable ? 'cursor-pointer hover:bg-gray-100 transition-colors' : ''}`}
                   onClick={() => col.sortable && handleSort(col.key)}
                 >
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 pr-3">
                     {col.header}
                     {col.sortable && <SortIcon columnKey={col.key} sortConfig={sortConfig} />}
                     {col.filterable && columnFilters[col.key]?.trim() && (
                       <span className="w-1.5 h-1.5 rounded-full bg-blue-500 inline-block ml-0.5" />
                     )}
+                  </div>
+                  {/* Resize handle */}
+                  <div
+                    className="absolute right-0 top-0 bottom-0 w-3 cursor-col-resize z-10 flex items-stretch justify-end group/resize"
+                    onMouseDown={(e) => startResize(e, col.key)}
+                  >
+                    <div className="w-px bg-gray-200 group-hover/resize:w-0.5 group-hover/resize:bg-blue-400 transition-all" />
                   </div>
                 </th>
               ))}
@@ -224,6 +292,9 @@ export default function DataTable({
             {/* Per-column filter row */}
             {showColumnFilters && (
               <tr className="bg-white border-b border-gray-200">
+                <td className="px-3 py-2 border-r border-gray-200">
+                  <div className="h-6" />
+                </td>
                 {activeColumns.map((col, i) => (
                   <td
                     key={col.key}
@@ -233,7 +304,7 @@ export default function DataTable({
                       <div className="relative">
                         <input
                           type="text"
-                          placeholder={`Filter...`}
+                          placeholder="Filter..."
                           value={columnFilters[col.key] || ''}
                           onChange={e => setColumnFilter(col.key, e.target.value)}
                           className="w-full px-2.5 py-1 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
@@ -260,30 +331,45 @@ export default function DataTable({
             {paginatedData.length === 0 ? (
               <tr>
                 <td
-                  colSpan={activeColumns.length}
+                  colSpan={activeColumns.length + 1}
                   className="px-4 py-16 text-center text-sm text-gray-400"
                 >
                   {emptyMessage}
                 </td>
               </tr>
             ) : (
-              paginatedData.map((row, i) => (
-                <tr
-                  key={row.id ?? i}
-                  className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
-                >
-                  {activeColumns.map((col, ci) => (
-                    <td
-                      key={col.key}
-                      className={`px-4 py-3 text-gray-700 ${ci < activeColumns.length - 1 ? 'border-r border-gray-100' : ''}`}
-                    >
-                      {col.render ? col.render(row[col.key], row) : (
-                        <span className="text-sm">{row[col.key] ?? '—'}</span>
-                      )}
+              paginatedData.map((row, i) => {
+                const rowId = row.id ?? i
+                return (
+                  <tr
+                    key={rowId}
+                    className={`border-b border-gray-100 transition-colors ${
+                      selectedRows.has(rowId) ? 'bg-blue-50' : 'hover:bg-gray-50'
+                    }`}
+                  >
+                    <td className="px-3 py-3 border-r border-gray-100">
+                      <input
+                        type="checkbox"
+                        checked={selectedRows.has(rowId)}
+                        onChange={() => toggleRow(rowId)}
+                        className="rounded accent-blue-600 cursor-pointer"
+                      />
                     </td>
-                  ))}
-                </tr>
-              ))
+                    {activeColumns.map((col, ci) => (
+                      <td
+                        key={col.key}
+                        className={`px-4 py-3 text-gray-700 overflow-hidden ${ci < activeColumns.length - 1 ? 'border-r border-gray-100' : ''}`}
+                      >
+                        <div className="truncate">
+                          {col.render ? col.render(row[col.key], row) : (
+                            <span className="text-sm">{row[col.key] ?? '—'}</span>
+                          )}
+                        </div>
+                      </td>
+                    ))}
+                  </tr>
+                )
+              })
             )}
           </tbody>
         </table>

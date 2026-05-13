@@ -1,4 +1,4 @@
-import { Bell, Menu } from 'lucide-react'
+import { Bell, Menu, PanelLeft } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 
 const PAGE_TITLES = {
@@ -21,7 +21,7 @@ const PAGE_SUBTITLES = {
   '/production-floor': 'Live view of all workstations.',
 }
 
-export default function Header({ onMenuOpen }) {
+export default function Header({ onMenuOpen, onToggle }) {
   const location = useLocation()
   const title = PAGE_TITLES[location.pathname] ?? 'Canvasback'
   const subtitle = PAGE_SUBTITLES[location.pathname]
@@ -35,6 +35,15 @@ export default function Header({ onMenuOpen }) {
         aria-label="Open menu"
       >
         <Menu className="w-5 h-5" />
+      </button>
+
+      {/* Desktop sidebar toggle */}
+      <button
+        onClick={onToggle}
+        className="hidden lg:flex p-2 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
+        aria-label="Toggle sidebar"
+      >
+        <PanelLeft className="w-5 h-5" />
       </button>
 
       {/* Page title */}
